@@ -6,6 +6,100 @@
 static uint16_t lcd[SCENE_W*SCENE_H], reference[SCENE_W*SCENE_H], strip[SCENE_W*16];
 static scene_t scene[2];
 
+#if defined(SKYRAIL_EN) && SKYRAIL_EN
+#include "sky_labels_en.inc"
+
+// Verify ink pixel by pixel against the finished frame, including the LCD
+// round mask. A clipped glyph or later sprite covering it must fail the test.
+static void render_page(const game_t *g) {
+    scene_prepare(&scene[0],g,100);
+    scene_draw(&scene[0],reference,0,SCENE_H);
+}
+static void check_label(const image_t *im,int cx,int top,int left,int right,int bottom) {
+    int x0=cx-im->w/2;
+    assert(x0>=left && x0+im->w<=right && top+im->h<=bottom);
+    for (int y=0;y<im->h;++y) for (int x=0;x<im->w;++x) {
+        uint16_t c=im->pixels[y*im->w+x];
+        if (c) assert(reference[(top+y)*SCENE_W+x0+x]==c);
+    }
+}
+
+static void test_english_layout(void) {
+    game_t g;
+    game_init(&g,11,9999);
+    g.meters=g.coins=9999;
+    g.sensor=true;
+    for (int motion=0;motion<=1;++motion) {
+        g.motion=motion;
+        g.phase=TITLE;
+        render_page(&g);
+        check_label(&a_en_hold,24,11,11,37,25);
+        check_label(&a_en_tag,120,14,65,175,25);
+        check_label(&a_en_logo,120,27,29,210,85);
+        check_label(&a_en_best,85,90,64,108,106);
+        check_label(&a_en_meter,166,90,157,176,106);
+        const image_t *mode=motion?&a_en_tilt:&a_en_key;
+        int start=120-(mode->w+12+a_en_switch.w)/2;
+        check_label(mode,start+mode->w/2,241,25,start+mode->w,257);
+        check_label(&a_en_switch,start+mode->w+12+a_en_switch.w/2,243,start+mode->w+8,215,257);
+        check_label(motion?&a_en_tilthelp:&a_en_keyhelp,120,260,25,215,277);
+        check_label(&a_en_go,120,281,81,159,298);
+
+        g.phase=READY;
+        g.calibrated=false;
+        render_page(&g);
+        check_label(&a_en_meter,88,13,79,98,30);
+        if (motion) {
+            check_label(&a_en_neutral,115,54,85,154,71);
+            g.calibrated=true;
+            render_page(&g);
+            check_label(&a_en_centered,115,54,85,154,71);
+        } else check_label(&a_en_ready,105,54,69,145,71);
+
+        g.phase=RACING;
+        g.elapsed=0;
+        g.track[0].z=22500;
+        render_page(&g);
+        check_label(motion?&a_en_pausetilt:&a_en_pausekey,120,52,65,175,70);
+        const image_t *tips[]={motion?&a_en_jump:&a_en_keyjump,motion?&a_en_duck:&a_en_keyduck,
+                               motion?&a_en_left:&a_en_keyleft,motion?&a_en_right:&a_en_keyright};
+        g.track[0].z=4000;
+        for (int i=0;i<4;++i) {
+            g.track[0].kind[1]=i==0?LOW:i==1?HIGH:COLUMN;
+            g.track[0].route=i==2?-1:1;
+            render_page(&g);
+            check_label(tips[i],120,52,83,157,71);
+        }
+        g.phase=PAUSED;
+        g.motion_lost=false;
+        render_page(&g);
+        check_label(&a_en_paused,120,50,35,205,79);
+        check_label(&a_en_resume,120,281,81,159,298);
+        check_label(motion?&a_en_steertilt:&a_en_steerkey,120,143,35,205,164);
+        if (!motion) {
+            g.motion_lost=true;
+            render_page(&g);
+            check_label(&a_en_lost,120,143,35,205,164);
+        }
+    }
+    g.phase=RESULTS;
+    g.best=99999;
+    const image_t *reasons[]={&a_en_needlane,&a_en_needjump,&a_en_needslide};
+    for (int i=0;i<3;++i) {
+        g.impact_kind=(int[]){COLUMN,LOW,HIGH}[i];
+        g.personal_best=i==2;
+        render_page(&g);
+        check_label(g.personal_best?&a_en_record:&a_en_end,120,50,35,205,79);
+        check_label(&a_en_meter,138,88,128,148,108);
+        check_label(&a_en_best,84,119,34,102,138);
+        check_label(&a_en_meter,174,120,164,205,138);
+        check_label(reasons[i],120,143,35,205,164);
+        check_label(&a_en_retry,120,281,81,159,298);
+    }
+    puts("English UI: all 35 labels fit, no clipped or obscured glyphs");
+}
+#endif
+
 // Status changes must reach the LCD even if the menu is cached.
 // The status icon and label must not spill onto the countdown or controls.
 static void check_status(game_t before,game_t after,int x0,int y0,int x1,int y1,int minimum) {
@@ -64,6 +158,9 @@ static void test_status(void) {
 
 int main(int argc,char **argv) {
     test_status();
+#if defined(SKYRAIL_EN) && SKYRAIL_EN
+    test_english_layout();
+#endif
     int frames=argc>1 && !strcmp(argv[1],"--stress") ? 7000:1400;
     const scene_t *prev=NULL;
     int max_commands=0;

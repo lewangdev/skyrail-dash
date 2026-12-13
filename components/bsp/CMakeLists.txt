@@ -12,3 +12,7 @@ idf_component_register(
     REQUIRES driver esp_driver_i2c esp_lcd button esp_adc
     PRIV_REQUIRES esp_timer esp_driver_i2s esp_codec_dev
 )
+
+if(SKYRAIL_EN)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SKYRAIL_EN=1)
+endif()

@@ -3,6 +3,11 @@ set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 mode="${1:---all}"
 export PYTHONDONTWRITEBYTECODE=1
+case "${SKYRAIL_LANG:-zh}" in
+    zh) english=0; output="$repo_root/build" ;;
+    en) english=1; output="$repo_root/build/en" ;;
+    *) echo "Set SKYRAIL_LANG to zh or en." >&2; exit 2 ;;
+esac
 
 usage() {
     echo "Usage: $0 [--all|--static|--firmware]" >&2
@@ -16,7 +21,7 @@ run_static_checks() (
     compile() {
         local name="$1"
         shift
-        "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 "tests/test_${name}.c" "$@" -o "$test_dir/$name"
+        "${CC:-cc}" -DSKYRAIL_EN="$english" -std=c11 -Wall -Wextra -Werror -O2 "tests/test_${name}.c" "$@" -o "$test_dir/$name"
         "$test_dir/$name"
     }
     compile game -Imain main/game.c
@@ -47,16 +52,16 @@ run_firmware_checks() (
 
     SDKCONFIG_DEFAULTS="${repo_root}/sdkconfig.defaults" \
         idf.py -B "${validation_build_dir}" \
-        -D "SDKCONFIG=${validation_build_dir}/sdkconfig" build
+        -D "SKYRAIL_EN=$english" -D "SDKCONFIG=${validation_build_dir}/sdkconfig" build
     idf.py -B "${validation_build_dir}" merge-bin \
         -o "${validation_build_dir}/FoloToy-AI-Passport-full.bin"
     python3 tools/verify_firmware.py "${validation_build_dir}"
     PYTHONDONTWRITEBYTECODE=1 python3 tools/archive_firmware.py create \
-        "${validation_build_dir}" --archive-root "${repo_root}/build/firmware"
-    mkdir -p "${repo_root}/build"
+        "${validation_build_dir}" --archive-root "$output/firmware"
+    mkdir -p "$output"
     install -m 0644 \
         "${validation_build_dir}/FoloToy-AI-Passport-full.bin" \
-        "${repo_root}/build/FoloToy-AI-Passport-full.bin"
+        "$output/FoloToy-AI-Passport-full.bin"
     echo "Firmware build: PASS"
 )
 

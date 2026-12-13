@@ -1,5 +1,7 @@
 # 云桥疾跑 · Skyrail Dash
 
+[English guide](README.en.md)
+
 <img align="right" width="240" src="assets/skyrail-dash.gif" alt="电脑模拟画面。橘猫在云海栈桥上越过矮栏，从横梁下滑过。">
 
 夕阳落进云海，橘猫背着小挎包，沿着浮空栈桥一路加速。在三条跑道之间追着金币跑，看看这一趟能跑多远。游戏离线运行，无需配网。
@@ -37,7 +39,7 @@
 ./tools/preview_dash.sh
 ```
 
-预览脚本用固件的游戏逻辑和绘图代码在电脑上模拟操作。它先对比 7,000 帧分块刷新与整屏绘制的像素，再输出 带同步音效的 `build/skyrail-dash.mp4`、单独的音效试听 `build/skyrail-sounds.wav`、无声动图 `build/skyrail-dash.gif` 和 `build/contact.png`。预览按每秒 40 帧模拟，GIF 采样为每秒 20 帧。实际帧率由设备在连续跑动 10 秒后通过串口报告。
+预览脚本用固件的游戏逻辑和绘图代码在电脑上模拟操作。它先对比 7,000 帧分块刷新与整屏绘制的像素，再输出带同步音效的 `build/skyrail-dash.mp4`、单独的音效试听 `build/skyrail-sounds.wav`、无声动图 `build/skyrail-dash.gif` 和 `build/contact.png`。预览按每秒 40 帧模拟，GIF 采样为每秒 20 帧。实际帧率由设备在连续跑动 10 秒后通过串口报告。
 
 ## 构建固件
 
@@ -48,6 +50,14 @@
 ```
 
 脚本会运行主机测试、编译、校验分区和完整固件。合并镜像位于 `build/FoloToy-AI-Passport-full.bin`，配套的 ELF、MAP 和校验清单位于 `build/firmware/<sha256>/`。
+
+默认构建为中文。要生成英文界面、操作提示和设备日志，可以用下面的命令。英文固件位于 `build/en/FoloToy-AI-Passport-full.bin`，调试归档和预览也保存在 `build/en/`，与中文版分开。
+
+```sh
+SKYRAIL_LANG=en ./tools/validate.sh --static
+SKYRAIL_LANG=en ./tools/preview_dash.sh
+SKYRAIL_LANG=en ./tools/build_dash.sh
+```
 
 **写入完整镜像会替换设备上的玩法，并可能重置设置和纪录。** 确认目标设备并按需备份后，在已激活 ESP-IDF 的终端中查看串口。将下方的 PORT 换成目标串口名。地址 0x0 只用于完整镜像。
 
@@ -62,7 +72,7 @@ python -m esptool --chip esp32c3 --port PORT --baud 460800 write_flash 0x0 build
 - [体感](main/tilt.c) 用重力方向换道。读取 [QMI8658A](components/bsp/src/bsp_motion.c) 的三轴加速度，不依赖陀螺仪启动。驱动检查采样时间戳，再由 [连接状态判断](main/motion_link.h) 确认连续三次重力读数可信。每局与每次恢复使用独立的 224 毫秒稳定窗口校准，换道和回中采用不同阈值。启动时看到 `Motion: QMI8658A gravity ready` 代表已经读到有效数据。每 5 秒输出的 IMU 累计统计可用于检查有效重力读数、重复帧、跨帧重试、总线错误和重连。
 - [音效](main/sfx.c) 使用四声部定点合成器，按 [游戏状态的变化](main/cues.c) 触发。独立的 [播放任务](main/speaker.c) 按 5 毫秒分块送出 16 kHz 单声道音频。仅使用扬声器输出，不采集麦克风。无声时播放任务阻塞等待下个事件。
 - [绘图](main/paint.c) 直接生成 240 × 320 的 RGB565 画面，透视投影桥面、障碍和金币。两块 16 行的 DMA 像素缓冲区共占 15 KiB，无需 LVGL 或 PSRAM。
-- [像素素材](main/sky_art.inc) 已随源码提供。修改 [背景与文字](tools/sky_art.py)、[橘猫](tools/runner_art.py) 或 [障碍](tools/track_art.py) 后，用安装了 Pillow 的 Python 运行 `python3 -B tools/sky_art.py`。设置 `DASH_FONT_DIR` 指向包含 SourceHanSansCN-Heavy.otf 和 SourceHanSansCN-Medium.otf 的目录，默认使用 `~/Library/Fonts`。正常编译无需安装字体。
+- [像素素材](main/sky_art.inc) 已随源码提供。修改 [背景与文字](tools/sky_art.py)、[橘猫](tools/runner_art.py) 或 [障碍](tools/track_art.py) 后，用安装了 Pillow 的 Python 运行 `python3 -B tools/sky_art.py`。设置 `DASH_FONT_DIR` 指向包含 SourceHanSansCN-Heavy.otf 和 SourceHanSansCN-Medium.otf 的目录，默认使用 `~/Library/Fonts`。用 `python3 -B tools/sky_art.py --en` 可单独生成[英文文字素材](main/sky_labels_en.inc)。正常编译无需安装字体。
 
 ## 来源与许可
 

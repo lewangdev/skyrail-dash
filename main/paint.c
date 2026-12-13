@@ -4,6 +4,19 @@
 #include <string.h>
 #include "sky_art.inc"
 
+#ifndef SKYRAIL_EN
+#define SKYRAIL_EN 0
+#endif
+
+// Reference one language at compile time. Unreferenced bitmaps are discarded,
+// while scenery, actors, symbols and floor textures stay shared.
+#if SKYRAIL_EN
+#include "sky_labels_en.inc"
+#define TEXT(id) (&a_en_##id)
+#else
+#define TEXT(id) (&a_##id)
+#endif
+
 #define LCD(rgb) (uint16_t)((((rgb)>>16)&0xf8) | (((rgb)>>13)&7) | (((rgb)<<3)&0xe000) | (((rgb)<<5)&0x1f00))
 #define INK LCD(0x16213a)
 #define BRASS LCD(0xffbc38)
@@ -272,16 +285,19 @@ static void battery_icon(band_t p, int b) {
     box(p,204,13,mini(100,b)*15/100,6,b<15?CORAL:MINT);
 }
 
-// Menu-only control hint. Reuse the first two glyphs of “长按确定暂停”
-// at native resolution so the tiny readout adds no font or sprite data.
 static void sound_hint(band_t p,bool muted) {
     if (p.first>=26 || p.end<=10) return;
     pill(p,9,10,52,16,INK);
+#if SKYRAIL_EN
+    label(p,TEXT(hold),24,11);
+#else
+    // Reuse the first two glyphs of “长按确定暂停” at native resolution.
     for (int y=maxi(p.first,11);y<mini(p.end,25);++y) {
         uint16_t *dst=p.dst+(y-p.first)*SCENE_W+12;
         const uint16_t *src=a_pausekey.pixels+(y-11)*a_pausekey.w;
         for (int x=0;x<24;++x) if (src[x]) dst[x]=src[x];
     }
+#endif
     // Up key, speaker cone, then either two sound waves or a red cross.
     for (int i=0;i<4;++i) box(p,40-i,13+i,1+2*i,1,BRASS);
     box(p,39,17,3,5,BRASS);
@@ -309,49 +325,62 @@ static void menu(band_t p,const scene_t *s) {
     sound_hint(p,g->muted);
     if (g->phase==TITLE) {
         pill(p,64,10,112,16,INK);
-        label(p,&a_tag,120,14);
-        label(p,&a_logo,120,27);
+        label(p,TEXT(tag),120,14);
+        label(p,TEXT(logo),120,27);
         label(p,&a_spark0,23,39);
         label(p,&a_spark0,216,57);
         if (g->best>0) {
             pill(p,62,86,116,23,INK);
-            label(p,&a_best,85,90);
+            label(p,TEXT(best),85,90);
             number(p,g->best,133,90,g->best>=10000?1:2,WHITE);
-            label(p,&a_meter,166,90);
+            label(p,TEXT(meter),166,90);
         }
     } else {
         pill(p,26,38,188,132,INK);
         pill(p,28,40,184,128,BRASS);
         pill(p,29,41,182,126,PANEL);
         bool pause=g->phase==PAUSED;
-        label(p,pause?&a_paused:g->personal_best?&a_record:&a_end,120,50);
+        label(p,pause?TEXT(paused):g->personal_best?TEXT(record):TEXT(end),120,50);
         number(p,g->meters,91,82,g->meters>=10000?2:3,WHITE);
-        label(p,&a_meter,138,88);
+        label(p,TEXT(meter),138,88);
         sprite_t money={&a_coin0,150,84,16,16};
         blit(p,&money);
         number(p,g->coins,183,88,1,BRASS);
         box(p,53,111,134,1,LCD(0x436079));
-        label(p,&a_best,84,119);
+        label(p,TEXT(best),84,119);
         number(p,g->best,132,120,g->best>=100000?1:2,BRASS);
-        label(p,&a_meter,174,120);
-        const image_t *why=g->impact_kind==COLUMN ? &a_needlane:
-                           g->impact_kind==HIGH ? &a_needslide:&a_needjump;
-        if (pause) why=g->motion ? &a_pausetilt : g->motion_lost ? &a_lost : &a_pausekey;
+        label(p,TEXT(meter),174,120);
+        const image_t *why=g->impact_kind==COLUMN ? TEXT(needlane):
+                           g->impact_kind==HIGH ? TEXT(needslide):TEXT(needjump);
+#if SKYRAIL_EN
+        if (pause) why=g->motion ? TEXT(steertilt) : g->motion_lost ? TEXT(lost) : TEXT(steerkey);
+#else
+        if (pause) why=g->motion ? TEXT(pausetilt) : g->motion_lost ? TEXT(lost) : TEXT(pausekey);
+#endif
         label(p,why,120,143);
     }
     if (p.end<=231) return;
     pill(p,18,233,204,78,INK);
     pill(p,20,235,200,74,LCD(0x416576));
     pill(p,21,236,198,72,PANEL);
-    label(p,g->motion?&a_tilt:&a_key,g->sensor?92:120,241);
-    if (g->sensor) label(p,&a_switch,152,243);
-    label(p,g->motion?&a_tilthelp:&a_keyhelp,120,260);
+    const image_t *mode=g->motion?TEXT(tilt):TEXT(key);
+#if SKYRAIL_EN
+    // Center the two labels as a group, leaving a fixed gap in both modes.
+    int gap=12;
+    int left=120-(mode->w+gap+TEXT(switch)->w)/2;
+    label(p,mode,g->sensor?left+mode->w/2:120,241);
+    if (g->sensor) label(p,TEXT(switch),left+mode->w+gap+TEXT(switch)->w/2,243);
+#else
+    label(p,mode,g->sensor?92:120,241);
+    if (g->sensor) label(p,TEXT(switch),152,243);
+#endif
+    label(p,g->motion?TEXT(tilthelp):TEXT(keyhelp),120,260);
     int bounce=(g->phase_ms/500)%2;
     pill(p,59,280,122,24,INK);
     pill(p,60,279+bounce,120,23,LCD(0xe87a2b));
     pill(p,60,278+bounce,120,21,BRASS);
     box(p,64,278+bounce,112,2,WHITE);
-    label(p,g->phase==TITLE?&a_go:g->phase==PAUSED?&a_resume:&a_retry,120,281+bounce);
+    label(p,g->phase==TITLE?TEXT(go):g->phase==PAUSED?TEXT(resume):TEXT(retry),120,281+bounce);
     for (int i=-4;i<=4;++i) {
         int d=abs(i);
         box(p,75+d,289+i+bounce,5-d,1,INK);
@@ -364,7 +393,7 @@ static void hud(band_t p,const scene_t *s) {
     if (p.first>=90) return;
     pill(p,13,8,88,24,INK);
     number(p,g->meters,48,13,g->meters>99999?1:2,WHITE);
-    label(p,&a_meter,88,13);
+    label(p,TEXT(meter),88,13);
     pill(p,106,8,86,24,INK);
     sprite_t coin0={&a_coin0,111,11,17,17};
     blit(p,&coin0);
@@ -375,10 +404,10 @@ static void hud(band_t p,const scene_t *s) {
         if (g->motion) {
             pill(p,58,43,124,37,INK);
             label(p,g->calibrated?&a_checked:&a_level,75,55);
-            label(p,g->calibrated?&a_centered:&a_neutral,115,54);
+            label(p,g->calibrated?TEXT(centered):TEXT(neutral),115,54);
         } else {
             pill(p,66,43,108,37,INK);
-            label(p,&a_ready,105,54);
+            label(p,TEXT(ready),105,54);
         }
         number(p,3-g->phase_ms/500,g->motion?164:154,51,3,BRASS);
         return;
@@ -386,10 +415,10 @@ static void hud(band_t p,const scene_t *s) {
     const image_t *tip=NULL;
     uint16_t tone=BRASS;
     switch (game_hint(g)) {
-        case HINT_JUMP: tip=g->motion?&a_jump:&a_keyjump; tone=CORAL; break;
-        case HINT_SLIDE: tip=g->motion?&a_duck:&a_keyduck; tone=MINT; break;
-        case HINT_LEFT: tip=g->motion?&a_left:&a_keyleft; break;
-        case HINT_RIGHT: tip=g->motion?&a_right:&a_keyright; break;
+        case HINT_JUMP: tip=g->motion?TEXT(jump):TEXT(keyjump); tone=CORAL; break;
+        case HINT_SLIDE: tip=g->motion?TEXT(duck):TEXT(keyduck); tone=MINT; break;
+        case HINT_LEFT: tip=g->motion?TEXT(left):TEXT(keyleft); break;
+        case HINT_RIGHT: tip=g->motion?TEXT(right):TEXT(keyright); break;
         default: break;
     }
     if (tip && g->phase==RACING) {
@@ -397,8 +426,10 @@ static void hud(band_t p,const scene_t *s) {
         pill(p,80,48,80,24,INK);
         label(p,tip,120,52);
     } else if (g->elapsed<1800 && g->phase==RACING) {
-        pill(p,75,48,90,23,INK);
-        label(p,g->motion?&a_pausetilt:&a_pausekey,120,52);
+        const image_t *pause=g->motion?TEXT(pausetilt):TEXT(pausekey);
+        int w=maxi(90,pause->w+14);
+        pill(p,120-w/2,48,w,23,INK);
+        label(p,pause,120,52);
     }
 }
 

@@ -227,7 +227,7 @@ def path_tiles():
     return c.p
 
 
-def lettering():
+def lettering(english=False):
     """Rasterize complete labels from installed Source Han Sans CN. No live glyph lookup."""
     root=Path(os.getenv('DASH_FONT_DIR',str(Path.home()/'Library/Fonts')))
     out={}
@@ -240,7 +240,7 @@ def lettering():
                 assert bytes(f.getmask(ch))!=empty and f.getmask(ch).getbbox(), ch
         m=f.getmask(s,mode='L')
         w,h=m.size
-        assert w<224
+        assert english or w<224
         return [list(bytes(m)[y*w:y*w+w]) for y in range(h)]
     def label(name,s,size=14,color=CREAM):
         bitmap=raster(s,size)
@@ -249,14 +249,34 @@ def lettering():
             result.append([-1 if a<68 else color if a>=150 else blend(INK,color,.60) for a in row])
         out[name]=result
     def logo(s):
-        mask=raster(s,39,True)
+        if not english:
+            mask=raster(s,39,True)
+        else:
+            # Condense the tall capitals into the original title slot.
+            # Average each horizontal span before adding the gold bevel.
+            glyphs=[raster(ch,44,True) if ch!=' ' else [] for ch in s]
+            height=max(map(len,glyphs))
+            mask=[[] for _ in range(height)]
+            for glyph in glyphs:
+                if not glyph:
+                    for row in mask: row.extend([0]*6)
+                    continue
+                ink=[x for x in range(len(glyph[0])) if any(row[x] for row in glyph)]
+                w=round(len(ink)/2.15)
+                edges=[ink[0]+round(x*len(ink)/w) for x in range(w+1)]
+                for y,row in enumerate(mask):
+                    iy=y-(height-len(glyph))//2
+                    src=glyph[iy] if 0<=iy<len(glyph) else [0]*len(glyph[0])
+                    row.extend(round(sum(src[a:b])/(b-a)) for a,b in zip(edges,edges[1:]))
+                    row.extend([0,0])
+            assert len(mask[0])<=159 and height<=38
         h,w=len(mask),len(mask[0])
-        r=Raster(w+31,h+17)
+        r=Raster(w+(19 if english else 31),h+17)
         def fill(dx,dy,kind):
             for y,row in enumerate(mask):
                 for x,a in enumerate(row):
                     if a<96: continue
-                    u=x+3*(x//39)+6+(h-y)//6+dx
+                    u=x+(0 if english else 3*(x//39))+6+(h-y)//6+dx
                     v=y+5+dy-round(sin(x*pi/w)*3)
                     col=[0x23243f,0x713042,0xcd4932,0xffd144][kind]
                     if kind==3:
@@ -270,6 +290,52 @@ def lettering():
         fill(0,1,1)
         fill(0,0,3)
         return r.p
+    if english:
+        # Constrain glyph masks to safe label boxes, including padding from
+        # nearby icons, numbers and button chevrons. No runtime text scaling.
+        def text(name, s, size, width, height, color=CREAM, bold=False, bottom=False):
+            mask=raster(s,size,bold)
+            w,h=len(mask[0]),len(mask)
+            assert w<=width and h<=height, (name,s,w,h,width,height)
+            top=(height-h) if bottom else (height-h)//2
+            r=Raster(w,height)
+            for y,row in enumerate(mask):
+                r.p[y+top]=[-1 if a<56 else color if a>=151 else blend(INK,color,.65) for a in row]
+            out[name]=r.p
+
+        out['logo']=logo('SKYRAIL DASH')
+        text('tag','E N D L E S S   R U N',10,104,8,0xffe991)
+        text('hold','Hold',10,24,14,MINT,True)
+        text('tilt','Tilt',14,56,15,MINT,True)
+        text('key','Buttons',14,56,15,MINT,True)
+        text('switch','↑↓ Switch',11,60,12,0xb7d2dc)
+        text('keyhelp','↑ Left    ↓ Right    OK Dodge',13,184,15)
+        text('tilthelp','Tilt to steer  ↑ Jump  ↓ Slide',13,180,15)
+        text('go','OK  Start',13,76,16,NIGHT,True)
+        text('retry','OK  Retry',13,76,16,NIGHT,True)
+        text('resume','OK  Resume',12,76,16,NIGHT,True)
+        text('neutral','Hold still',13,57,16,0xffda82)
+        text('centered','Ready!',14,57,16,MINT,True)
+        text('lost','Tilt off · Use buttons',12,126,15,0xffbc83)
+        text('ready','Get ready',14,74,16)
+        for name,s in [('jump','↑ Jump'),('duck','↓ Slide'),('keyjump','OK Jump'),
+                       ('keyduck','OK Slide'),('left','Tilt left'),('right','Tilt right'),
+                       ('keyleft','↑ Left'),('keyright','↓ Right')]:
+            text(name,s,14,72,16)
+        text('paused','Paused',22,164,24,MINT,True)
+        text('end','Run complete',20,164,24,0xffdb55,True)
+        text('record','New best!',21,164,24,0xffd459,True)
+        text('best','Best',14,32,15,0xffecb3,True)
+        text('meter','m',12,12,13,0xffedb0,True,True)
+        text('needjump','Jump over red hurdles',13,166,16,0xffae74)
+        text('needslide','Slide under teal gates',13,166,16,MINT)
+        text('needlane','Switch lanes at statues',13,166,16,0xffbd9b)
+        text('pausekey','Hold OK to pause',12,108,14,MINT)
+        text('pausetilt','OK to pause',12,81,14,MINT)
+        text('steertilt','Tilt to change lanes',12,152,15,MINT)
+        text('steerkey','Use ↑ and ↓ to steer',12,152,15,MINT)
+        return out
+
     out['logo']=logo('云桥疾跑')
     label('tag','S K Y R A I L   D A S H',10,0xffe991)
     label('tilt','体感模式',14,MINT)
@@ -327,14 +393,17 @@ def extra():
     return out
 
 
-def export(atlas):
+def export(atlas,english=False):
     def word(c):
         if c<0: return 0
         s=((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31)
         return ((s&255)<<8 | s>>8) or 1
-    with open('main/sky_art.inc','w') as f:
+    path='main/sky_labels_en.inc' if english else 'main/sky_art.inc'
+    with open(path,'w') as f:
         print('// Generated by tools/sky_art.py. Zero is transparent. Big-endian RGB565 on LCD.',file=f)
         for name,pixels in atlas.items():
+            if english:
+                name='en_'+name
             assert all(len(row)==len(pixels[0]) for row in pixels)
             print('static const uint16_t data_%s[]={'%name,file=f)
             for row in pixels:
@@ -342,11 +411,18 @@ def export(atlas):
             print('};',file=f)
             if name not in ('sky','road'):
                 print('static const image_t a_%s={%d,%d,data_%s};'%(name,len(pixels[0]),len(pixels),name),file=f)
-        print('static const int16_t wave[256]={'+','.join(str(round(256*sin(2*pi*i/256))) for i in range(256))+'};',file=f)
-        print('static const int32_t depth[222]={'+','.join(str(round(188*7000/(y-72)-7000)) for y in range(98,320))+'};',file=f)
+        if not english:
+            print('static const int16_t wave[256]={'+','.join(str(round(256*sin(2*pi*i/256))) for i in range(256))+'};',file=f)
+            print('static const int32_t depth[222]={'+','.join(str(round(188*7000/(y-72)-7000)) for y in range(98,320))+'};',file=f)
     print(len(atlas),'assets, bytes:',sum(len(p)*len(p[0])*2 for p in atlas.values()))
 
 
 if __name__=='__main__':
-    export(dict(sky=sky(), road=path_tiles(), **runner_art.sprites(), **track_art.sprites(),
-                **lettering(), **extra()))
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--en',action='store_true',help='Generate only the English labels')
+    if parser.parse_args().en:
+        export(lettering(english=True),english=True)
+    else:
+        export(dict(sky=sky(), road=path_tiles(), **runner_art.sprites(), **track_art.sprites(),
+                    **lettering(), **extra()))
