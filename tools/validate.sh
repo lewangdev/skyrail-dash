@@ -24,6 +24,18 @@ run_static_checks() (
         "${CC:-cc}" -DSKYRAIL_EN="$english" -std=c11 -Wall -Wextra -Werror -O2 "tests/test_${name}.c" "$@" -o "$test_dir/$name"
         "$test_dir/$name"
     }
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -Imain \
+        tests/test_settings.c main/settings.c -o "$test_dir/settings"
+    "$test_dir/settings"
+    for lang in 0 1; do
+        "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -Imain -DSETTINGS_EN="$lang" \
+            tests/test_settings_view.c main/settings_view.c -o "$test_dir/settings_view"
+        "$test_dir/settings_view"
+    done
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -Imain \
+        -Itests/speaker_stubs -Itests/bsp_stubs -Icomponents/bsp/include \
+        tests/test_speaker_worker.c main/speaker.c main/cues.c main/sfx.c -o "$test_dir/speaker_worker"
+    "$test_dir/speaker_worker"
     compile game -Imain main/game.c
     compile sfx -Imain main/sfx.c
     compile speaker -Itests/audio_stubs -Icomponents/bsp/include -Icomponents/bsp/src components/bsp/src/bsp_es8311_sleep_check.c

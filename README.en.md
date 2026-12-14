@@ -24,9 +24,21 @@ Tap **Up** or **Down** on the title, pause or results screen to switch modes whe
 
 If calibration times out or motion readings stop during a run, the game pauses and switches to Buttons. Press **OK** to continue.
 
+## Settings
+
+On the title, pause or results screen, **hold Down** for half a second. Tap OK to cycle through the options. Use Up and Down to adjust the selected value. **Hold OK** to save and return. The game remembers your choices after a restart.
+
+- Brightness changes immediately, from 10% to 100% (default 80%).
+- Volume ranges from 0% to 100% (default 70%). Listen for a sample sound as you adjust it. Choose 0% to mute.
+- Set the display to turn off after 15 or 30 seconds, 1, 2 or 5 minutes of inactivity, or choose Never. The default is 1 minute. The screen stays on during the countdown and while running.
+
+Press Up, Down or OK once to wake the screen. This first press has no other effect. If saving fails, hold OK again to retry. A second failure returns you to the game with your changes in effect for this session only.
+
+Run `./tools/preview_settings.sh` with a C compiler and FFmpeg to render previews in `build/settings/`.
+
 ## Sound
 
-Each trail of coins plays a rising four-note tune. Listen for the shield, the rush of a slide and the sound of a new record. Hold **Up** on the title, pause or results screen to toggle sound. A red cross on the speaker means the game is muted. Sound turns back on at the next boot.
+Each trail of coins plays a rising four-note tune. Listen for the shield, the rush of a slide and the sound of a new record. Hold **Up** on the title, pause or results screen to toggle sound. A red cross on the speaker means the game is muted. Restarting restores the volume last saved in Settings.
 
 ## Test and preview
 
